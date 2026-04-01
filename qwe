@@ -1,0 +1,149 @@
+local RunService = game:GetService("RunService")
+local workspace = game:GetService("Workspace")
+local itemsFolder = workspace:WaitForChild("Items")
+local targetSize = Vector3.new(0.07454872876405716, 0.5788792371749878, 0.26316219568252563)
+
+-- 1. Setup the Template
+local magTemplate = Instance.new("Part")
+magTemplate.Name = "Tec9_Template"
+magTemplate.Size = Vector3.new(0.0745, 0.5788, 0.2631)
+magTemplate.CanCollide = true
+magTemplate.Color = Color3.fromRGB(0, 0, 0)
+local m = Instance.new("SpecialMesh")
+m.MeshId = "rbxassetid://436584538"
+m.Scale = Vector3.new(0.0011, 0.0011, 0.0011)
+m.Parent = magTemplate
+
+-- 2. Assembly Function
+local function setupMP5(mp5Model)
+    local parts = mp5Model:FindFirstChild("Parts")
+    -- Check if Parts exists AND if the critical "Grip" and "Mag" parts are inside yet
+    if not parts or mp5Model:FindFirstChild("Tec9_Model") then return end
+    
+    local grip = parts:FindFirstChild("Grip")
+    local mainMagPart = parts:FindFirstChild("Mag")
+    local chargeHandle = parts:FindFirstChild("ChargeHandle")
+    
+    -- If the core parts aren't there yet, stop and wait for next frame
+    if not grip or not mainMagPart or not chargeHandle then return end
+
+    local tec9Container = Instance.new("Model")
+    tec9Container.Name = "Tec9_Model"
+    tec9Container.Parent = mp5Model
+    
+    Instance.new("Folder", tec9Container).Name = "Config"
+    
+    for _, child in pairs(parts:GetChildren()) do
+        if child:IsA("BasePart") then
+            if child.Name == "Mag" then
+                child.Transparency = 0.999
+                child.CanCollide = true
+            elseif child.Name == "Shell" then
+                child.Transparency = 1
+                child.CanCollide = true
+            else
+                child.Transparency = 1
+                child.CanCollide = false
+            end
+        end
+    end
+    
+    local function createAndWeldFlipped(name, meshId, offset, target, color)
+        if not target then return end -- Safety check
+        local p = Instance.new("Part")
+        p.Name = name
+        p.Size = Vector3.new(0.01, 0.01, 0.01)
+        p.CanCollide = false
+        p.Massless = true
+        p.Anchored = false
+        p.Color = color
+        if name == "Body" then p.Reflectance = 0.1 end
+        p.Parent = tec9Container
+        p.CFrame = target.CFrame * CFrame.new(offset) * CFrame.Angles(0, math.pi, 0)
+        
+        local mesh = Instance.new("SpecialMesh")
+        mesh.MeshId = "rbxassetid://" .. meshId
+        mesh.Scale = Vector3.new(0.0011, 0.0011, 0.0011)
+        mesh.Parent = p
+        
+        local w = Instance.new("WeldConstraint")
+        w.Part0 = target
+        w.Part1 = p
+        w.Parent = p
+    end
+
+    createAndWeldFlipped("Grip", "436583841", Vector3.new(0, 0.036, -0.14), grip, Color3.fromRGB(25, 25, 25))
+    createAndWeldFlipped("Body", "436584609", Vector3.new(-0.015, 0.337, -0.403), grip, Color3.fromRGB(45, 45, 45))
+    createAndWeldFlipped("Mag", "436584538", Vector3.new(0, -0.07, -0.052), mainMagPart, Color3.fromRGB(65, 65, 65))
+    
+    local boltPart = Instance.new("Part")
+    boltPart.Name = "Bolt"
+    boltPart.Size = Vector3.new(0.01, 0.01, 0.01)
+    boltPart.CanCollide = false
+    boltPart.Color = Color3.fromRGB(55, 55, 55)
+    boltPart.Parent = tec9Container
+    boltPart.CFrame = chargeHandle.CFrame * CFrame.new(0.06, -0.003, -0.472)
+    
+    local mBolt = Instance.new("SpecialMesh")
+    mBolt.MeshId = "rbxassetid://436584656"
+    mBolt.Scale = Vector3.new(0.0011, 0.0011, 0.0011)
+    mBolt.Parent = boltPart
+    
+    local wBolt = Instance.new("WeldConstraint")
+    wBolt.Part0 = chargeHandle
+    wBolt.Part1 = boltPart
+    wBolt.Parent = boltPart
+end
+
+-- 3. Loop with 0.1s Interval
+local lastCheck = 0
+local checkInterval = 0.64
+
+RunService.Heartbeat:Connect(function(dt)
+    lastCheck = lastCheck + dt
+    
+    if lastCheck >= checkInterval then
+        lastCheck = 0
+        
+        for _, obj in pairs(itemsFolder:GetChildren()) do
+            if obj.Name == "MP5" and obj:IsA("Model") then
+                setupMP5(obj)
+                
+                local parts = obj:FindFirstChild("Parts")
+                local tec9 = obj:FindFirstChild("Tec9_Model")
+                if parts and tec9 then
+                    local mp5Mag = parts:FindFirstChild("Mag")
+                    local tec9Mag = tec9:FindFirstChild("Mag")
+                    
+                    if mp5Mag and tec9Mag then
+                        if mp5Mag.Transparency == 0 then
+                            mp5Mag.Transparency = 0.999
+                            tec9Mag.Transparency = 0
+                        elseif mp5Mag.Transparency == 0.999 then
+                            tec9Mag.Transparency = 0
+                        elseif mp5Mag.Transparency == 1 then
+                            tec9Mag.Transparency = 1
+                        end
+                    end
+                end
+            
+            elseif obj.Name == "Mag" and obj:IsA("BasePart") then
+                if (obj.Size - targetSize).Magnitude < 0.01 then
+                    if obj.Transparency ~= 0.999 then
+                        obj.Transparency = 0.999
+                    end
+                    obj.CanCollide = true
+
+                    if not obj:FindFirstChild("Tec9_Magazine_Attachment") then
+                        local magClone = magTemplate:Clone()
+                        magClone.Name = "Tec9_Magazine_Attachment"
+                        magClone.Parent = obj
+                        magClone.CFrame = obj.CFrame
+                        local w = Instance.new("WeldConstraint")
+                        w.Part0 = obj; w.Part1 = magClone; w.Parent = magClone
+                    end
+                end
+            end
+        end
+    end
+end)
